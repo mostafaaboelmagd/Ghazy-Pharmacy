@@ -697,9 +697,9 @@ export function Footer() {
           </p>
           <p className="mt-4 leading-relaxed text-mist">
             {[tx(s.address), s.phone, tx(s.hours)].filter(Boolean).map((x) => (
-              <bdi key={x} className="block">
-                {x}
-              </bdi>
+              <span key={x} className="block">
+                <bdi>{x}</bdi>
+              </span>
             ))}
           </p>
 
