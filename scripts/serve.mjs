@@ -1,0 +1,5 @@
+// Opens the built store locally: node scripts/serve.mjs [folder] [port]
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const dir = path.resolve(process.argv[2] || 'dist'); const port = +(process.argv[3] || 4173);
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.xml': 'application/xml', '.txt': 'text/plain' };
+http.createServer((q, s) => { let f = path.join(dir, path.normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname))); if (!f.startsWith(dir)) { s.writeHead(403).end(); return; } if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); if (!fs.existsSync(f)) f = path.join(dir, path.extname(f) ? 'none' : 'app-shell.html'); if (!fs.existsSync(f)) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s); }).listen(port, () => console.log(`http://localhost:${port}`));

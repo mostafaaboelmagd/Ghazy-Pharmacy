@@ -1,0 +1,26 @@
+{
+  "name": "ghazy-pharmacy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/watch.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "deploy": "npm run build && npx firebase-tools deploy --only hosting,firestore",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "0.28.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,79 @@
+rules_version = '2';
+// Ghazy Pharmacy. Deploy with: npx firebase-tools deploy --only firestore
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+    // Admin: a document at admins/{uid}, or admin: true on customers/{uid}. Both can only be set from the Firebase console.
+    function isAdmin() {
+      return signedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/customers/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/customers/$(request.auth.uid)).data.get('admin', false) == true));
+    }
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+
+    // Catalogue and settings: everyone reads, admins write.
+    match /products/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /categories/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /brands/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /ingredients/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /concerns/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /offers/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /bundles/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /routines/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /articles/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /banners/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /settings/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // A visitor can look up a code they already know, but cannot list codes.
+    match /codes/{id} { allow get: if true; allow list, write: if isAdmin(); }
+
+    match /admins/{uid} { allow get: if me(uid); allow list, write: if false; }
+
+    match /customers/{uid} {
+      allow read: if me(uid) || isAdmin();
+      allow create: if me(uid) && validCustomer() && !('admin' in request.resource.data);
+      allow update: if me(uid) && validCustomer() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['admin']);
+      allow delete: if false;
+      function validCustomer() { let d = request.resource.data; return text(d.name, 0, 120) && text(d.phone, 0, 30) && d.addresses is list && d.addresses.size() <= 20; }
+      match /wishlist/{product} { allow read, delete: if me(uid); allow create, update: if me(uid) && request.resource.data.keys().hasOnly(['created']); }
+      match /routines/{id} { allow read, delete: if me(uid); allow create, update: if me(uid) && text(request.resource.data.name, 0, 160) && request.resource.data.products is list && request.resource.data.products.size() <= 20; }
+    }
+
+    // Anyone can send an order. Only an admin can change one. Prices are rechecked in the dashboard.
+    match /orders/{id} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.customer == request.auth.uid);
+      allow create: if validOrder();
+      allow update, delete: if isAdmin();
+      function validOrder() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'phone', 'address', 'area', 'notes', 'lines', 'subtotal', 'discount', 'code', 'delivery', 'total', 'status', 'created', 'customer'])
+          && d.status == 'new' && text(d.name, 2, 120) && text(d.phone, 7, 30) && text(d.address, 8, 500) && text(d.area, 1, 80) && text(d.notes, 0, 500) && text(d.code, 0, 40) && text(d.created, 10, 40)
+          && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 50
+          && d.subtotal is number && d.discount is number && d.delivery is number && d.total is number && d.discount >= 0 && d.delivery >= 0
+          && d.total == d.subtotal - d.discount + d.delivery
+          && (d.customer == null || (signedIn() && d.customer == request.auth.uid));
+      }
+    }
+
+    // Visitors send these and cannot read them back.
+    match /messages/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['topic', 'name', 'phone', 'text', 'product', 'created', 'done']) && request.resource.data.done == false && text(request.resource.data.topic, 1, 40) && text(request.resource.data.name, 0, 120) && text(request.resource.data.phone, 0, 30) && text(request.resource.data.text, 1, 2000) && text(request.resource.data.product, 0, 120);
+    }
+    match /prescriptions/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'notes', 'created', 'done']) && request.resource.data.done == false && text(request.resource.data.name, 2, 120) && text(request.resource.data.phone, 7, 30) && text(request.resource.data.notes, 0, 1000);
+    }
+    match /reviews/{id} {
+      allow read: if resource.data.approved == true || isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['product', 'name', 'stars', 'text', 'created', 'approved']) && request.resource.data.approved == false && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5 && text(request.resource.data.name, 0, 80) && text(request.resource.data.text, 4, 2000) && text(request.resource.data.product, 0, 120);
+      allow update, delete: if isAdmin();
+    }
+    match /newsletter/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['email', 'created']) && text(request.resource.data.email, 5, 200) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$');
+    }
+  }
+}
